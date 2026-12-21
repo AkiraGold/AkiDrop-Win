@@ -14,6 +14,9 @@ public sealed class Settings
     public string Name { get; set; } = Environment.MachineName;
     public string Folder { get; set; } = "";
     public bool Autostart { get; set; }
+    /// <summary>See <see cref="Sounds"/>: "" is Windows' sound.</summary>
+    public string AskSound { get; set; } = "";
+    public string ReceivedSound { get; set; } = "";
 
     internal static readonly string Dir =
 #if DEBUG

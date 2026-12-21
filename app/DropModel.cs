@@ -369,7 +369,8 @@ public sealed class DropModel
         }
         var ask = new Ask(id, sender, what);
         Asks.Add(ask);
-        if (Notifications.On) Notifications.Ask(ask);
+        Sounds.Play(Settings.AskSound);
+        if (Notifications.On) Notifications.Ask(ask, Sounds.Silences(Settings.AskSound));
         else Attention?.Invoke();
     }
 
@@ -383,6 +384,7 @@ public sealed class DropModel
         t.Percent = 100;
         _accepted.Remove(id);
         bool shown = Notifications.On;
+        Sounds.Play(Settings.ReceivedSound);
         Finish(t, names.Length == 1 ? Clean(names[0]) : $"{names.Length} items", IsWebLink(t.Open) ? "Open" : "Show", ok: true);
         if (!shown) Attention?.Invoke();
     }
@@ -453,7 +455,7 @@ public sealed class DropModel
         (t.Detail, t.Action, t.Waiting, t.Active) = (detail, action, false, false);
         if (Notifications.On)
         {
-            if (detail != "Cancelled") Notifications.Finished(t, ok);
+            if (detail != "Cancelled") Notifications.Finished(t, ok, Sounds.Silences(Settings.ReceivedSound));
             Transfers.Remove(t);
             return;
         }

@@ -12,6 +12,7 @@ public sealed partial class MainPage : Page
     private readonly App _app = (App)Application.Current;
     private readonly DropModel _model = ((App)Application.Current).Model;
     private bool _updating;
+    private List<string> _soundNames = [];
 
     private static readonly SolidColorBrush GrayBrush = new(Microsoft.UI.Colors.Gray);
     private static readonly SolidColorBrush OrangeBrush = new(Microsoft.UI.Colors.Orange);
@@ -26,8 +27,9 @@ public sealed partial class MainPage : Page
         TransferList.ItemsSource = _model.Transfers;
         VersionText.Text = $"AkiDrop Win v{App.Version}";
         _model.Changed += UpdateUI;
-        SettingsExpander.Expanding += (_, _) => DispatcherQueue.TryEnqueue(_app.RefitPopup);
+        SettingsExpander.Expanding += (_, _) => { FillSounds(); DispatcherQueue.TryEnqueue(_app.RefitPopup); };
         SettingsExpander.Collapsed += (_, _) => DispatcherQueue.TryEnqueue(_app.RefitPopup);
+        FillSounds();
         UpdateUI();
     }
 
@@ -91,6 +93,8 @@ public sealed partial class MainPage : Page
         NameBox.Description = _model.Refused.Length > 0 ? $"Not saved: {_model.Refused}" : null;
         FolderText.Text = s.Folder;
         AutostartSwitch.IsOn = s.Autostart;
+        AskSoundBox.SelectedIndex = SoundIndex(s.AskSound);
+        ReceivedSoundBox.SelectedIndex = SoundIndex(s.ReceivedSound);
         _updating = false;
         DispatcherQueue.TryEnqueue(_app.RefitPopup);
     }
@@ -172,5 +176,58 @@ public sealed partial class MainPage : Page
         _model.Settings.Autostart = AutostartSwitch.IsOn;
         ShellIntegration.SetAutostart(AutostartSwitch.IsOn);
         _model.Apply();
+    }
+
+    // ---- sounds ----
+
+    /// <summary>Lists the files in the Sounds folder; run when Settings opens, not on every update.</summary>
+    private void FillSounds()
+    {
+        bool was = _updating;
+        _updating = true;
+        _soundNames = Sounds.List();
+        List<string> items = ["Windows sound", "No sound", .. _soundNames.Select(Path.GetFileNameWithoutExtension).OfType<string>(), "Choose a file…"];
+        AskSoundBox.ItemsSource = items;
+        ReceivedSoundBox.ItemsSource = items.ToList();
+        AskSoundBox.SelectedIndex = SoundIndex(_model.Settings.AskSound);
+        ReceivedSoundBox.SelectedIndex = SoundIndex(_model.Settings.ReceivedSound);
+        _updating = was;
+    }
+
+    /// <summary>A file that's gone shows as Windows' sound, which is what then plays.</summary>
+    private int SoundIndex(string setting) =>
+        setting == Sounds.None ? 1 : _soundNames.IndexOf(setting) is >= 0 and var i ? i + 2 : 0;
+
+    private async void SoundBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var box = (ComboBox)sender;
+        int i = box.SelectedIndex;
+        if (_updating || i < 0) return;
+        box.Description = null;
+        string? value = i == 0 ? Sounds.Windows : i == 1 ? Sounds.None
+            : i - 2 < _soundNames.Count ? _soundNames[i - 2] : await ChooseSound(box);
+        if (value is not null)
+        {
+            if (box == AskSoundBox) _model.Settings.AskSound = value;
+            else _model.Settings.ReceivedSound = value;
+            _model.Settings.Save();
+            Sounds.Play(value, preview: true);
+        }
+        FillSounds();
+    }
+
+    private async Task<string?> ChooseSound(ComboBox box)
+    {
+        using var _ = _app.KeepOpen();
+        var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
+        foreach (var t in Sounds.Types) picker.FileTypeFilter.Add(t);
+        if (await picker.PickSingleFileAsync() is not { } file) return null;
+        try { return Sounds.Import(file.Path); }
+        catch (Exception ex)
+        {
+            box.Description = ex is InvalidDataException ? ex.Message : "Couldn't copy that file.";
+            AppLog.Write($"sound import: {ex.Message}");
+            return null;
+        }
     }
 }

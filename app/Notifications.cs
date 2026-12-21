@@ -47,7 +47,7 @@ internal static class Notifications
         }
     }
 
-    public static void Ask(Ask ask) => Show(new AppNotificationBuilder()
+    public static void Ask(Ask ask, bool silent) => Show(Quiet(new AppNotificationBuilder(), silent)
         .SetScenario(AppNotificationScenario.Reminder) // stays up until answered
         .AddArgument("ask", ask.Id)
         .AddText(ask.Sender)
@@ -84,7 +84,7 @@ internal static class Notifications
     }
 
     /// <summary>Replaces the progress one, and stays in the Notification Center.</summary>
-    public static void Finished(Transfer t, bool ok)
+    public static void Finished(Transfer t, bool ok, bool silent)
     {
         Progressed.Remove(t.Id);
         string head = (t.Sending, ok) switch
@@ -97,7 +97,7 @@ internal static class Notifications
         string body = !t.Sending ? t.Detail : ok ? t.What : $"{t.What}: {t.Detail}";
         var b = new AppNotificationBuilder().AddText(head).AddText(body);
         if (!t.Sending) b.SetTag(Tag(t.Id)).SetGroup(TransferGroup);
-        if (t.Sending || !ok) b.MuteAudio();
+        Quiet(b, silent || t.Sending || !ok);
         if (ok && t.Open is { } open)
         {
             Opens[t.Id] = open;
@@ -110,6 +110,8 @@ internal static class Notifications
 
     /// <summary>What a received transfer's notification opens, if this run received it.</summary>
     public static string? OpenFor(string id) => Opens.GetValueOrDefault(id);
+
+    private static AppNotificationBuilder Quiet(AppNotificationBuilder b, bool silent) => silent ? b.MuteAudio() : b;
 
     private static AppNotificationProgressData Data(Transfer t, uint seq) => new(seq)
     {
