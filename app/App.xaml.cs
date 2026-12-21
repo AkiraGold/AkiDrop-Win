@@ -10,6 +10,7 @@ namespace AkiDropWin;
 /// <summary>Tray-resident: window on demand; lives via OnExplicitShutdown until Quit.</summary>
 public partial class App : Application
 {
+    private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private TrayIcon? _tray;
     private MainWindow? _window;
     private Mutex? _mutex;
@@ -49,6 +50,24 @@ public partial class App : Application
             Exit();
             return;
         }
+#if DEBUG
+        bool test = Environment.GetEnvironmentVariable("AKIDROP_TEST") is { Length: > 0 };
+#else
+        const bool test = false;
+#endif
+        // Once per user: register the package, then start again with its identity. Not while
+        // something was handed over: that would be lost in the restart.
+        if (!test && offered.Count == 0 && !Environment.GetCommandLineArgs().Contains("--registered")
+            && await PackageIdentity.RegisterAsync())
+        {
+            _mutex.ReleaseMutex();
+            _mutex.Dispose();
+            _mutex = null;
+            System.Diagnostics.Process.Start(Environment.ProcessPath!, "--registered")?.Dispose();
+            Exit();
+            return;
+        }
+        AppLog.Write($"package identity: {PackageIdentity.Has()}");
 
         Model = new DropModel();
         Model.Attention += ShowPassively;
@@ -64,6 +83,8 @@ public partial class App : Application
         }
 #endif
         ShellIntegration.RegisterVerb();
+        Notifications.Invoked += a => _ui.TryEnqueue(() => OnNotification(a));
+        Notifications.Register();
         Model.Start();
         // Without a tray icon the window could never be opened.
         if (offered.Count > 0) Offer(offered);
@@ -90,6 +111,20 @@ public partial class App : Application
         }
         catch (Exception ex) { AppLog.Write($"share: {ex.Message}"); }
         return items;
+    }
+
+    /// <summary>A notification's button, or the notification itself, was clicked.</summary>
+    private void OnNotification(IDictionary<string, string> args)
+    {
+        if (args.TryGetValue("ask", out var id))
+        {
+            if (Model.Asks.FirstOrDefault(a => a.Id == id) is not { } ask) return; // answered already
+            if (!args.TryGetValue("do", out var what)) { ShowPopup(); return; }
+            if (what == "always") ask.Always = true;
+            Model.Answer(ask, what != "decline");
+        }
+        else if (args.TryGetValue("transfer", out var t) && Notifications.OpenFor(t) is { } open) DropModel.Reveal(open);
+        else ShowPopup();
     }
 
     /// <summary>Queues files and links, and lets the user pick who gets them.</summary>
@@ -278,6 +313,7 @@ public partial class App : Application
         _tray?.Dispose();
         _tray = null;
         Model.Stop();
+        Notifications.Unregister();
         _window?.Close();
         Exit();
     }

@@ -9,6 +9,9 @@
 #   4. AkiDropService (LocalSystem), started. It takes the Wi-Fi card only
 #      while the AkiDrop app asks for it, and gives it back when the app quits.
 #   5. a Start menu entry and an entry in Settings > Apps
+#   6. signs the AkiDrop package (no files of its own), which puts AkiDrop in
+#      Windows' Share window and lets notification buttons work. The app registers
+#      it for each user at its first start: Windows refuses to from other sessions.
 # Running it again replaces the install, with a new certificate.
 param([string]$Target = "$env:ProgramFiles\AkiDrop")
 $ErrorActionPreference = 'Stop'
@@ -22,7 +25,9 @@ $Source = $PSScriptRoot
 # The copy below mirrors (deletes what the package lacks): never into anything but an AkiDrop folder.
 if ((Split-Path ([IO.Path]::GetFullPath($Target)) -Leaf) -ne 'AkiDrop') { throw "The install folder must be called AkiDrop: $Target" }
 $Service = 'AkiDropService'
-$CertSubject = 'CN=AkiDrop driver (signed on this PC)'
+# Signs the driver and the package. Must equal Publisher in setup\sparse\AppxManifest.xml.
+$CertSubject = 'CN=AkiDrop (signed on this PC)'
+$OldSubjects = $CertSubject, 'CN=AkiDrop driver (signed on this PC)'
 $TrustStores = 'Root', 'TrustedPublisher'
 $FirewallGroup = 'AkiDrop'
 $Inf = 'akidrop_regproxy.inf'
@@ -30,7 +35,7 @@ $UninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AkiDr
 
 foreach ($need in 'AkiDropWin.exe', 'AkiDropWin.pri', 'MainPage.xbf', 'engine\nekodrop-service.exe', 'engine\nekodrop-airdrop.exe',
                   "engine\driver\$Inf", 'engine\driver\akidrop_regproxy.dll', 'engine\driver\akidrop_regproxy.cat',
-                  'engine\radio\nekodrop-radio.exe', 'engine\awdl\awdld.exe', 'engine\awdl\wintun.dll') {
+                  'engine\radio\nekodrop-radio.exe', 'engine\awdl\awdld.exe', 'engine\awdl\wintun.dll', 'package\AkiDrop.msix') {
   if (-not (Test-Path -LiteralPath (Join-Path $Source $need))) { throw "missing from the package: $need" }
 }
 if (-not (Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like 'PCI\VEN_8086&DEV_2725*' })) {
@@ -70,9 +75,11 @@ if ($LASTEXITCODE -ge 8) { throw "copying failed (robocopy $LASTEXITCODE)" }
 $global:LASTEXITCODE = 0
 $driver = Join-Path $Target 'engine\driver'
 
-'Signing the driver with a certificate made on this PC'
+'Signing the driver and the package with a certificate made on this PC'
+# The package signed by the certificate about to be replaced can't stay registered.
+Get-AppxPackage -Name AkiDrop -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue
 foreach ($store in $TrustStores) {
-  Get-ChildItem "Cert:\LocalMachine\$store" | Where-Object { $_.Subject -eq $CertSubject } | Remove-Item
+  Get-ChildItem "Cert:\LocalMachine\$store" | Where-Object { $_.Subject -in $OldSubjects } | Remove-Item
 }
 $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $CertSubject `
           -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable `
@@ -98,6 +105,12 @@ try {
     if ($v.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "$file is not signed by the new certificate" }
     "  $file signed"
   }
+  $msix = Join-Path $Target 'package\AkiDrop.msix'
+  if ($signtool) {
+    $out = & $signtool sign /q /fd SHA256 /s My /sha1 $cert.Thumbprint $msix 2>&1
+    if ($LASTEXITCODE -ne 0) { "  the package could not be signed, so no Share window entry: $out"; $msix = $null }
+    else { '  AkiDrop.msix signed' }
+  } else { '  no signtool (Windows SDK), so no Share window entry'; $msix = $null }
 } finally {
   # Without the private key, the certificate this PC trusts can sign nothing more.
   Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey

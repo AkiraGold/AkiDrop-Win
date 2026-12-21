@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -130,9 +129,7 @@ public sealed partial class MainPage : Page
         var t = (Transfer)((Button)sender).Tag;
         if (t.Active) _model.Cancel(t);
         else if (t.Open is null) { _model.Transfers.Remove(t); UpdateUI(); }
-        else if (DropModel.IsWebLink(t.Open)) _ = Windows.System.Launcher.LaunchUriAsync(new Uri(t.Open));
-        // Only shown in its folder, never started: it came from another device.
-        else Process.Start("explorer.exe", $"/select,\"{t.Open}\"")?.Dispose();
+        else DropModel.Reveal(t.Open);
     }
 
     private void ReceiveBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

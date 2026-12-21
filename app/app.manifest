@@ -2,6 +2,11 @@
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
   <assemblyIdentity version="1.0.0.0" name="AkiDropWin.app"/>
 
+  <!-- The identity of setup\sparse\AppxManifest.xml, once install.ps1 has registered it:
+       the Share window and notification buttons need it. Without it the app runs as before. -->
+  <msix xmlns="urn:schemas-microsoft-com:msix.v1"
+        publisher="CN=AkiDrop (signed on this PC)" packageName="AkiDrop" applicationId="AkiDrop" />
+
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
       <!-- The ID below informs the system that this application is compatible with OS features first introduced in Windows 10. 

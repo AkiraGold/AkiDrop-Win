@@ -23,6 +23,12 @@ public sealed partial class Transfer(string id, string title) : ObservableObject
 {
     public string Id => id;
     public string Title => title;
+    /// <summary>One this PC sends; otherwise one it receives.</summary>
+    public bool Sending { get; init; }
+    /// <summary>The other device's name.</summary>
+    public string Who { get; init; } = "";
+    /// <summary>What is sent ("photo.jpg", "3 items").</summary>
+    public string What { get; init; } = "";
     /// <summary>What "Show" opens: received files, or a link.</summary>
     public string? Open { get; set; }
     [ObservableProperty] private string _detail = "";
@@ -83,6 +89,7 @@ public sealed class DropModel
     {
         _stopping = true;
         _gameTimer.Stop();
+        CloseAsks();
         _engine.Stop();
         _service.Quit();
     }
@@ -193,7 +200,7 @@ public sealed class DropModel
     public void SendTo(Peer peer)
     {
         if (!HasPending) return;
-        var t = new Transfer($"s{++_sends}", $"{PendingText} to {peer.Name}") { Detail = "Connecting" };
+        var t = new Transfer($"s{++_sends}", $"{PendingText} to {peer.Name}") { Detail = "Connecting", Sending = true, Who = peer.Name, What = PendingText };
         Transfers.Insert(0, t);
         _engine.Send(new()
         {
@@ -219,6 +226,7 @@ public sealed class DropModel
         }
         Reply(ask.Id, accept);
         Asks.Remove(ask);
+        Notifications.CloseAsk(ask.Id);
         Changed?.Invoke();
     }
 
@@ -245,8 +253,8 @@ public sealed class DropModel
         AppLog.Write("engine ended");
         _link = false;
         Peers.Clear();
-        Asks.Clear();
-        foreach (var t in Transfers.Where(t => t.Active)) Finish(t, "Failed: AirDrop restarted");
+        CloseAsks();
+        foreach (var t in Transfers.Where(t => t.Active).ToList()) Finish(t, "Failed: AirDrop restarted");
         Changed?.Invoke();
         // One that ends at once would end again; a minute is enough to not busy the PC.
         await Task.Delay(DateTime.UtcNow - _engineStarted < TimeSpan.FromSeconds(10) ? 60_000 : 2_000);
@@ -316,10 +324,13 @@ public sealed class DropModel
                 break;
             case "answered":
                 if (IndexOf(Asks, a => a.Id == id) is >= 0 and var answered) Asks.RemoveAt(answered);
+                Notifications.CloseAsk(id);
                 if (Str(e, "how") != "accepted") _accepted.Remove(id);
                 break;
             case "incoming":
-                Progress(Incoming(id), e);
+                var incoming = Incoming(id);
+                Progress(incoming, e);
+                Notifications.Progress(incoming);
                 break;
             case "stored":
                 OnStored(id, e);
@@ -356,8 +367,10 @@ public sealed class DropModel
             Reply(id, allowed);
             return;
         }
-        Asks.Add(new Ask(id, sender, what));
-        Attention?.Invoke();
+        var ask = new Ask(id, sender, what);
+        Asks.Add(ask);
+        if (Notifications.On) Notifications.Ask(ask);
+        else Attention?.Invoke();
     }
 
     private void OnStored(string id, JsonObject e)
@@ -368,9 +381,10 @@ public sealed class DropModel
         t.Open = urls.Length == 1 && IsWebLink(urls[0]) ? urls[0]
             : names.Length > 0 ? Path.Combine(Str(e, "folder"), names[0]) : Str(e, "folder");
         t.Percent = 100;
-        Finish(t, names.Length == 1 ? Clean(names[0]) : $"{names.Length} items", IsWebLink(t.Open) ? "Open" : "Show");
         _accepted.Remove(id);
-        Attention?.Invoke();
+        bool shown = Notifications.On;
+        Finish(t, names.Length == 1 ? Clean(names[0]) : $"{names.Length} items", IsWebLink(t.Open) ? "Open" : "Show", ok: true);
+        if (!shown) Attention?.Invoke();
     }
 
     private void OnSend(string id, JsonObject e)
@@ -389,7 +403,7 @@ public sealed class DropModel
                 break;
             case "sent":
                 t.Percent = 100;
-                Finish(t, "Sent");
+                Finish(t, "Sent", ok: true);
                 break;
             case "declined" or "refused":
                 Finish(t, "Declined");
@@ -416,8 +430,9 @@ public sealed class DropModel
     {
         if (Transfers.FirstOrDefault(t => t.Id == id) is { } known) return known;
         string from = _accepted.TryGetValue(id, out var a) ? a.Sender : "a device";
-        var t = new Transfer(id, $"From {from}");
+        var t = new Transfer(id, $"From {from}") { Who = from };
         Transfers.Insert(0, t);
+        if (Notifications.On) Notifications.Receiving(t);
         return t;
     }
 
@@ -429,10 +444,34 @@ public sealed class DropModel
         t.Detail = total > 0 ? $"{Size(done)} of {Size(total)}" : Size(done);
     }
 
-    private void Finish(Transfer t, string detail, string action = "Clear")
+    /// <summary>
+    /// A finished transfer leaves the popup and goes to the Notification Center. Only with
+    /// notifications switched off does the popup keep the last few.
+    /// </summary>
+    private void Finish(Transfer t, string detail, string action = "Clear", bool ok = false)
     {
         (t.Detail, t.Action, t.Waiting, t.Active) = (detail, action, false, false);
+        if (Notifications.On)
+        {
+            if (detail != "Cancelled") Notifications.Finished(t, ok);
+            Transfers.Remove(t);
+            return;
+        }
         while (Transfers.Count(x => !x.Active) > 5) Transfers.Remove(Transfers.Last(x => !x.Active));
+    }
+
+    private void CloseAsks()
+    {
+        foreach (var a in Asks) Notifications.CloseAsk(a.Id);
+        Asks.Clear();
+    }
+
+    /// <summary>Opens a received link, or shows a received file in its folder; never starts a file.</summary>
+    public static void Reveal(string open)
+    {
+        if (IsWebLink(open)) _ = Windows.System.Launcher.LaunchUriAsync(new Uri(open));
+        else if (File.Exists(open) || Directory.Exists(open))
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{open}\"")?.Dispose();
     }
 
     private static int IndexOf<T>(ObservableCollection<T> list, Predicate<T> match)

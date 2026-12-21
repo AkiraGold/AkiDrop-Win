@@ -7,7 +7,8 @@ AirDrop for Windows 11, in the tray.
 | Radio on the AX210 | works: takes the card, syncs with Apple devices nearby |
 | Mac mini (Bridge) → PC | found and accepted; the upload stalls (the mini hops channels) |
 | iPhone / Mac ↔ PC | not tried yet |
-| Share target in Windows' Share menu | not built |
+| Windows notifications (ask, progress, received) | work |
+| Share window entry | registered, not tried by hand yet |
 
 ![The popup: an incoming file, transfers, settings](docs/screenshots/popup.png)
 
