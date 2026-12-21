@@ -1,5 +1,5 @@
-# Compiles akidrop_regproxy.dll and validates its INF.
-# Signing and installation are separate, deliberate steps.
+# Compiles akidrop_regproxy.dll, validates its INF, stamps the version and makes
+# the (unsigned) catalog. Signing happens on the target PC, in setup\install.ps1.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\..\scripts\toolchain.ps1"
 
@@ -31,4 +31,15 @@ Copy-Item "$PSScriptRoot\akidrop_regproxy.inf" $out -Force
 & $tools.InfVerif /v "$out\akidrop_regproxy.inf"
 if ($LASTEXITCODE -ne 0) { throw "INF validation failed ($LASTEXITCODE)" }
 
-Get-ChildItem $out -Include *.dll, *.inf -Recurse | Select-Object Name, Length
+$now = Get-Date
+$version = "0.1.$(($now - [datetime]'2026-01-01').Days).$($now.Hour * 60 + $now.Minute)"
+& $tools.StampInf -f "$out\akidrop_regproxy.inf" -d * -v $version | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "stampinf failed ($LASTEXITCODE)" }
+$package = Join-Path $out 'package'
+if (Test-Path $package) { Remove-Item $package -Recurse -Force }
+New-Item -ItemType Directory $package | Out-Null
+Copy-Item "$out\akidrop_regproxy.inf", "$out\akidrop_regproxy.dll" $package
+& $tools.Inf2Cat "/driver:$package" /os:10_X64 /uselocaltime | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Inf2Cat failed ($LASTEXITCODE)" }
+
+Get-ChildItem $package | Select-Object Name, Length

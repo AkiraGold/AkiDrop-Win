@@ -74,6 +74,7 @@ public sealed class DropModel
     {
         await CheckGame(); // before the card is asked for
         StartEngine();
+        ApplyMode(); // sent once the service connects
         _service.Start();
         _gameTimer.Start();
     }
