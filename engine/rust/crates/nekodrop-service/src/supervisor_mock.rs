@@ -439,6 +439,30 @@ fn leaves_the_only_connection_alone() {
     assert_eq!(s.snapshot()["detail"], "wifi-in-use");
 }
 #[cfg_attr(test, test)]
+fn holds_the_card_only_while_an_app_is_connected() {
+    let (s, h, t) = setup(
+        ServiceConfig { paused_after_quit: true, ..Default::default() }, // as at every service start
+        ChipKind::Iwx,
+    );
+    s.boot();
+    s.tick(t);
+    assert!(!h.state().proxy && !h.state().radio);
+    s.handle_command(1, &json!({"do":"client-open"}));
+    s.handle_command(2, &json!({"do":"client-open"}));
+    s.tick(t);
+    h.line("ready on channel 6");
+    s.tick(t);
+    assert!(h.state().proxy && h.state().radio);
+    s.on_client_disconnect(3); // never said client-open
+    s.on_client_disconnect(1);
+    s.tick(t + sec(1));
+    assert!(h.state().radio);
+    s.on_client_disconnect(2);
+    s.tick(t + sec(1));
+    assert!(!h.state().proxy && !h.state().radio);
+    assert_eq!(s.snapshot()["radio"], "off");
+}
+#[cfg_attr(test, test)]
 fn never_joins_wifi() {
     let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
     h.state().current = Some(WlanNetwork {

@@ -242,7 +242,9 @@ async fn run_service_loop(
     mut wake: tokio::sync::watch::Receiver<Option<std::time::Instant>>,
 ) -> std::io::Result<()> {
     let cfg_path = default_config_path();
-    let cfg = ServiceConfig::load(&cfg_path);
+    let mut cfg = ServiceConfig::load(&cfg_path);
+    // AkiDrop: the card stays with Windows until the app asks for it.
+    cfg.paused_after_quit = true;
     let plugins = RadioPluginHost::default() /* AkiDrop: no external radio programs */;
     tracing::info!(
         "nekodrop-service (rust) starting: {} built-in profiles, {} radio plugin(s), {} broken",

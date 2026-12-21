@@ -497,6 +497,8 @@ pub struct SupervisorInner {
     pub caps: AdapterCapabilities,
     pub profiles: Vec<AdapterProfile>,
     pub visible_panels: HashSet<u64>,
+    /// AkiDrop: connected apps that sent client-open.
+    apps: HashSet<u64>,
     pub radio_holds: HashSet<u64>,
     pub tx_stall: TxStallDetector,
     pub rx_deaf: RxDeafDetector,
@@ -647,6 +649,7 @@ impl Supervisor {
             caps: AdapterCapabilities::INTEL_DEFAULT,
             profiles,
             visible_panels: HashSet::new(),
+            apps: HashSet::new(),
             radio_holds: HashSet::new(),
             tx_stall: TxStallDetector::new(),
             rx_deaf: RxDeafDetector::new(),
@@ -904,6 +907,7 @@ impl Supervisor {
                 }
             }
             "client-open" => {
+                s.apps.insert(id); // gone without a word: on_client_disconnect
                 if !s.config.paused_after_quit {
                     return replies;
                 }
@@ -914,6 +918,7 @@ impl Supervisor {
                 }
             }
             "client-quit" => {
+                s.apps.remove(&id);
                 s.config.paused_after_quit = true;
                 save = true;
                 s.radio_holds.remove(&id);
@@ -1139,6 +1144,11 @@ impl Supervisor {
         s.panel(id, false, now);
         if s.trial.is_some_and(|t| t.0 == id) {
             s.stop_trial(now);
+        }
+        // AkiDrop: the last app ended or crashed. Windows gets its card back.
+        if s.apps.remove(&id) && s.apps.is_empty() {
+            drop(s);
+            self.dispatch(id, &json!({"do":"client-quit"}), now);
         }
     }
 }
