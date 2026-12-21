@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="AkiDropWin.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AkiDropWin">
+
+    <Grid>
+        <ScrollViewer BorderThickness="0">
+        <StackPanel x:Name="RootPanel" Padding="20" Spacing="14">
+
+            <Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Image Width="20" Height="20" Source="Assets/AppIcon.ico" />
+                    <TextBlock Text="AkiDrop" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Border x:Name="StatusPill" VerticalAlignment="Center" CornerRadius="9" Padding="8,3" Background="Gray">
+                        <TextBlock x:Name="StatusPillText" FontSize="12" FontWeight="SemiBold" Foreground="White" />
+                    </Border>
+                    <ToggleSwitch x:Name="OnSwitch" MinWidth="0" OnContent="" OffContent="" VerticalAlignment="Center"
+                                  AutomationProperties.Name="AkiDrop on" Toggled="OnSwitch_Toggled" />
+                </StackPanel>
+            </Grid>
+
+            <InfoBar x:Name="MessageBar" IsOpen="False" IsClosable="False" />
+
+            <ItemsRepeater x:Name="AskList">
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="local:Ask">
+                        <Border Margin="0,0,0,8" Padding="12,10" CornerRadius="8"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="1">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                <CheckBox Content="Always accept from this device" IsChecked="{x:Bind Always, Mode=TwoWay}"
+                                          ToolTipService.ToolTip="Recognised by its name, which another device could copy." />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button Content="Decline" Tag="{x:Bind}" Click="Decline_Click" />
+                                    <Button Content="Accept" Tag="{x:Bind}" Click="Accept_Click"
+                                            Style="{ThemeResource AccentButtonStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <StackPanel x:Name="SendPanel" Spacing="10">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="PendingText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="ClearButton" Grid.Column="1" Content="✕" Click="Clear_Click"
+                            AutomationProperties.Name="Don't send these" />
+                    <Button x:Name="ChooseButton" Grid.Column="2" Content="Choose files" Click="Choose_Click" />
+                </Grid>
+
+                <Grid>
+                    <TextBlock Text="Nearby" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ProgressRing x:Name="LookingRing" Width="16" Height="16" HorizontalAlignment="Right" />
+                </Grid>
+                <ListView x:Name="PeerList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Peer_Click" MaxHeight="260">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:Peer">
+                            <StackPanel Margin="0,4" Spacing="2">
+                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind local:MainPage.ModelName(Model)}" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock x:Name="NearbyHint" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <StackPanel x:Name="TransferPanel" Spacing="8">
+                <TextBlock Text="Transfers" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ItemsRepeater x:Name="TransferList">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="local:Transfer">
+                            <Border Margin="0,0,0,8" Padding="12,10" CornerRadius="8"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <Grid ColumnSpacing="10" RowSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Detail, Mode=OneWay}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="{x:Bind Action, Mode=OneWay}" Tag="{x:Bind}"
+                                            Click="TransferButton_Click" />
+                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Value="{x:Bind Percent, Mode=OneWay}"
+                                                 IsIndeterminate="{x:Bind Waiting, Mode=OneWay}"
+                                                 Visibility="{x:Bind Active, Mode=OneWay}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </StackPanel>
+
+            <Expander x:Name="SettingsExpander" Header="Settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="12">
+                    <ComboBox x:Name="ReceiveBox" Header="Who can send to this PC" HorizontalAlignment="Stretch"
+                              SelectionChanged="ReceiveBox_SelectionChanged">
+                        <ComboBoxItem Content="Everyone, but ask me first" />
+                        <ComboBoxItem Content="Only devices I always accept" />
+                        <ComboBoxItem Content="Nobody (this PC is hidden)" />
+                    </ComboBox>
+
+                    <StackPanel x:Name="AllowedPanel" Spacing="4">
+                        <TextBlock Text="Always accepted" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ItemsRepeater x:Name="AllowedList">
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Grid Margin="0,2">
+                                        <TextBlock Text="{x:Bind}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,60,0" />
+                                        <Button Content="✕" HorizontalAlignment="Right" Tag="{x:Bind}" Click="RemoveAllowed_Click"
+                                                AutomationProperties.Name="Stop always accepting" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                        <TextBlock x:Name="AllowedHint" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+
+                    <TextBox x:Name="NameBox" Header="Name other devices see" MaxLength="63" LostFocus="NameBox_LostFocus"
+                             KeyDown="NameBox_KeyDown" />
+
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Save to" />
+                            <TextBlock x:Name="FolderText" FontSize="12" TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Change" Click="Folder_Click" />
+                    </Grid>
+
+                    <ToggleSwitch x:Name="AutostartSwitch" Header="Start with Windows" Toggled="AutostartSwitch_Toggled" />
+                </StackPanel>
+            </Expander>
+
+            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <Grid>
+                <TextBlock x:Name="VersionText" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <Button Content="Quit" HorizontalAlignment="Right" Click="Quit_Click" />
+            </Grid>
+
+        </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

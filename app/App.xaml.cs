@@ -1,0 +1,284 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
+using Windows.ApplicationModel.Activation;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace AkiDropWin;
+
+/// <summary>Tray-resident: window on demand; lives via OnExplicitShutdown until Quit.</summary>
+public partial class App : Application
+{
+    private TrayIcon? _tray;
+    private MainWindow? _window;
+    private Mutex? _mutex;
+    private bool _popupVisible;
+    private bool _passive; // shown by itself, not by the user
+    private int _keepOpen;
+    private DateTime _autoHiddenAt = DateTime.MinValue;
+    private IntPtr _winEventHook;
+    private DispatcherQueueTimer? _passiveTimer;
+
+    private delegate void WinEventDelegate(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint threadId, uint eventTime);
+
+    private static readonly WinEventDelegate WinEventProc = OnForegroundChanged;
+
+    public DropModel Model { get; private set; } = null!;
+
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += (_, e) => AppLog.Write($"unhandled: {e.Exception}");
+    }
+
+    internal static string Version { get; } =
+        System.Reflection.CustomAttributeExtensions
+            .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)
+            ?.InformationalVersion ?? "unknown";
+
+    protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    {
+        _mutex = new Mutex(true, @"Local\AkiDropWin.SingleInstance", out bool first);
+        Current.DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+        var offered = await Offered();
+        if (!first)
+        {
+            if (offered.Count > 0) TrayIcon.SendToExisting(offered);
+            else TrayIcon.ActivateExisting();
+            Exit();
+            return;
+        }
+
+        Model = new DropModel();
+        Model.Attention += ShowPassively;
+        try { _tray = new TrayIcon(); }
+        catch (Exception ex) { AppLog.Write($"tray failed: {ex.Message}"); }
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("AKIDROP_TEST") is { Length: > 0 } folder)
+        {
+            Model.Start();
+            ShowPassively();
+            _ = LoopbackTest.Run(Model, _window!, folder);
+            return;
+        }
+#endif
+        ShellIntegration.RegisterVerb();
+        Model.Start();
+        // Without a tray icon the window could never be opened.
+        if (offered.Count > 0) Offer(offered);
+        else if (_tray is null || !Model.Settings.On) ShowPopup();
+    }
+
+    /// <summary>What Explorer (--send files) or Windows' Share window started us with.</summary>
+    private static async Task<List<string>> Offered()
+    {
+        var args = Environment.GetCommandLineArgs();
+        if (args.Length > 2 && args[1] == "--send") return [.. args.Skip(2)];
+        List<string> items = [];
+        try
+        {
+            if (AppInstance.GetCurrent().GetActivatedEventArgs() is { Kind: ExtendedActivationKind.ShareTarget } a
+                && a.Data is IShareTargetActivatedEventArgs { ShareOperation: { } share })
+            {
+                if (share.Data.Contains(StandardDataFormats.StorageItems))
+                    items.AddRange((await share.Data.GetStorageItemsAsync()).Select(i => i.Path).Where(p => p.Length > 0));
+                if (share.Data.Contains(StandardDataFormats.WebLink))
+                    items.Add((await share.Data.GetWebLinkAsync()).AbsoluteUri);
+                share.ReportCompleted();
+            }
+        }
+        catch (Exception ex) { AppLog.Write($"share: {ex.Message}"); }
+        return items;
+    }
+
+    /// <summary>Queues files and links, and lets the user pick who gets them.</summary>
+    internal void Offer(IReadOnlyList<string> items)
+    {
+        Model.AddPending(items);
+        if (Model.HasPending) Later(ShowPopup);
+    }
+
+    private static void Later(DispatcherQueueHandler action) => DispatcherQueue.GetForCurrentThread().TryEnqueue(action);
+
+    /// <summary>Keeps the popup up while one of its own dialogs has the focus.</summary>
+    internal IDisposable KeepOpen()
+    {
+        _keepOpen++;
+        return new Release(() => _keepOpen--);
+    }
+
+    private sealed class Release(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
+    public void ShowPopup() => Show(true);
+
+    /// <summary>Next to the tray without taking the keyboard: somebody may be typing or playing.</summary>
+    private void ShowPassively()
+    {
+        if (!_popupVisible)
+        {
+            _passive = true;
+            Show(false);
+        }
+        MessageBeep(0x40);
+        _passiveTimer ??= DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _passiveTimer.Interval = TimeSpan.FromSeconds(10);
+        _passiveTimer.IsRepeating = true;
+        _passiveTimer.Tick -= HidePassive;
+        _passiveTimer.Tick += HidePassive;
+        _passiveTimer.Start();
+    }
+
+    private void HidePassive(DispatcherQueueTimer timer, object args)
+    {
+        if (_passive && Model.Asks.Count > 0) return; // still waiting for an answer
+        timer.Stop();
+        if (_passive) HidePopup();
+    }
+
+    private void Show(bool activate)
+    {
+        try
+        {
+            if (_window is null)
+            {
+                _window = new MainWindow();
+                _window.Closed += (_, _) => { _window = null; _popupVisible = false; };
+                _window.Activated += (_, e) =>
+                {
+                    if (e.WindowActivationState != WindowActivationState.Deactivated) _passive = false;
+                };
+            }
+            PositionPopup();
+            _window.AppWindow.Show(activate);
+            if (activate)
+            {
+                _passive = false;
+                _window.Activate();
+                SetForegroundWindow(PopupHwnd());
+            }
+            _popupVisible = true;
+            _autoHiddenAt = DateTime.MinValue;
+            Model.Look(true);
+            RefitPopup();
+            if (_winEventHook == IntPtr.Zero)
+            {
+                _winEventHook = SetWinEventHook(3, 3, IntPtr.Zero, WinEventProc, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"showpopup failed: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}");
+            _popupVisible = false;
+            _window = null;
+        }
+    }
+
+    internal IntPtr PopupHwnd() => _window is null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_window);
+
+    private double Dpi()
+    {
+        uint dpi = PopupHwnd() is var h && h != IntPtr.Zero ? GetDpiForWindow(h) : 96;
+        return dpi == 0 ? 96 : dpi;
+    }
+
+    internal double ContentWidthDip()
+    {
+        double w = _window is null ? 0 : _window.AppWindow.ClientSize.Width * 96.0 / Dpi();
+        return w > 0 ? w : 460;
+    }
+
+    private double WantedHeight()
+    {
+        if (_window is null) return 0;
+        double border = (_window.AppWindow.Size.Height - _window.AppWindow.ClientSize.Height) * 96.0 / Dpi();
+        return _window.MeasureContentHeight() + border;
+    }
+
+    private void PositionPopup()
+    {
+        if (_window is null) return;
+        int height = Math.Clamp((int)Math.Ceiling(WantedHeight()), 200, 4000);
+        var (x, y, w, h) = TrayIcon.GetPopupPlacement(460, height);
+        _window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, w, h));
+        _window.ApplyPopupChrome();
+    }
+
+    internal void RefitPopup()
+    {
+        if (!_popupVisible || _window is null) return;
+        if (Math.Abs(_window.AppWindow.Size.Height * 96.0 / Dpi() - WantedHeight()) > 1) PositionPopup();
+    }
+
+    public void TogglePopup()
+    {
+        if (_popupVisible && !_passive)
+        {
+            HidePopup();
+            return;
+        }
+        if ((DateTime.UtcNow - _autoHiddenAt).TotalMilliseconds < 600)
+        {
+            // Tray click deactivated the popup itself; don't reopen.
+            _autoHiddenAt = DateTime.MinValue;
+            return;
+        }
+        ShowPopup();
+    }
+
+    public void HidePopup()
+    {
+        if (_window is null) return;
+        _popupVisible = _passive = false;
+        _window.AppWindow.Hide();
+        Model.Look(false);
+    }
+
+    private static void OnForegroundChanged(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint threadId, uint eventTime)
+    {
+        var app = (App)Current;
+        if (!app._popupVisible || app._passive || app._keepOpen > 0) return;
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == app.PopupHwnd()) return;
+        app._autoHiddenAt = DateTime.UtcNow;
+        app.HidePopup();
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmod, WinEventDelegate lpfn, uint idProcess, uint idThread, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnhookWinEvent(IntPtr hhk);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool MessageBeep(uint type);
+
+    public void ExitApp()
+    {
+        AppLog.Write("quit");
+        if (_winEventHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_winEventHook);
+            _winEventHook = IntPtr.Zero;
+        }
+        // Gone from the screen first: giving the card back takes a moment.
+        HidePopup();
+        _tray?.Dispose();
+        _tray = null;
+        Model.Stop();
+        _window?.Close();
+        Exit();
+    }
+}
