@@ -28,7 +28,7 @@ $FirewallGroup = 'AkiDrop'
 $Inf = 'akidrop_regproxy.inf'
 $UninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AkiDrop'
 
-foreach ($need in 'AkiDropWin.exe', 'engine\nekodrop-service.exe', 'engine\nekodrop-airdrop.exe',
+foreach ($need in 'AkiDropWin.exe', 'AkiDropWin.pri', 'MainPage.xbf', 'engine\nekodrop-service.exe', 'engine\nekodrop-airdrop.exe',
                   "engine\driver\$Inf", 'engine\driver\akidrop_regproxy.dll', 'engine\driver\akidrop_regproxy.cat',
                   'engine\radio\nekodrop-radio.exe', 'engine\awdl\awdld.exe', 'engine\awdl\wintun.dll') {
   if (-not (Test-Path -LiteralPath (Join-Path $Source $need))) { throw "missing from the package: $need" }
