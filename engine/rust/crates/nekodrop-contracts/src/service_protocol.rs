@@ -6,8 +6,8 @@ use base64::Engine as _;
 use p256::ecdsa::{signature::Verifier, DerSignature, VerifyingKey};
 use p256::pkcs8::DecodePublicKey;
 
-pub const CONTROL_PIPE_NAME: &str = "nekodrop";
-pub const CONTROL_PIPE_PATH: &str = r"\\.\pipe\nekodrop";
+pub const CONTROL_PIPE_NAME: &str = "akidrop";
+pub const CONTROL_PIPE_PATH: &str = r"\\.\pipe\akidrop";
 
 /// ECDSA P-256 public keys (SubjectPublicKeyInfo, base64) trusted to sign official
 /// store indexes and reviewed radio plugin manifests. One valid signature suffices.

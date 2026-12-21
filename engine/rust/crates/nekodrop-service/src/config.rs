@@ -261,7 +261,7 @@ mod tests {
     use super::*;
 
     fn test_dir(_name: &str) -> tempfile::TempDir {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-tmp");
+        let dir = std::env::temp_dir().join("akidrop-test-tmp");
         fs::create_dir_all(&dir).unwrap();
         tempfile::tempdir_in(dir).unwrap()
     }

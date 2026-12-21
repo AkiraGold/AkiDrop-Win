@@ -10,8 +10,27 @@ use nekodrop_contracts::service_protocol;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{broadcast, Notify};
+
+/// AkiDrop: everything a program of the signed-in user may ask of this SYSTEM
+/// service. nekodrop's Wi-Fi, card and radio settings are not reachable.
+const ALLOWED: &[&str] = &[
+    "status",
+    "mode",
+    "wake",
+    "touch",
+    "pin-channel",
+    "client-open",
+    "client-quit",
+    "logs",
+];
+/// Longest command line; a client that sends more is disconnected.
+const MAX_LINE: u64 = 16 * 1024;
+
+fn allowed(cmd: &Value) -> bool {
+    cmd["do"].as_str().is_some_and(|c| ALLOWED.contains(&c))
+}
 
 /// Callback invoked for each JSON command line received from a client.
 pub type CommandHandler = Arc<dyn Fn(u64, &Value) -> Vec<Value> + Send + Sync>;
@@ -189,15 +208,17 @@ impl ControlPipeServer {
         let mut line = String::new();
         loop {
             line.clear();
+            let mut bounded = (&mut reader).take(MAX_LINE);
             tokio::select! {
                 // A read-only subscriber never sends a command. Release
                 // the read half too when the writer times out (#518).
                 _ = &mut write_task => break,
-                res = reader.read_line(&mut line) => {
+                res = bounded.read_line(&mut line) => {
                     match res {
                         Ok(0) | Err(_) => break,
+                        Ok(n) if n as u64 >= MAX_LINE => break,
                         Ok(_) => {
-                            if let Ok(val) = serde_json::from_str::<Value>(line.trim()) {
+                            if let Some(val) = serde_json::from_str::<Value>(line.trim()).ok().filter(allowed) {
                                 if val["do"] == "client-open" { wants_logs.store(true,std::sync::atomic::Ordering::Relaxed); }
                                 if val.get("do").and_then(|v| v.as_str()) == Some(service_protocol::commands::LOGS) {
                                     let on = val.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
@@ -288,6 +309,16 @@ fn create_secured_pipe(
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_listed_commands_reach_the_service() {
+        use serde_json::json;
+        assert!(allowed(&json!({"do": "mode", "mode": "off"})));
+        for no in ["wifi-connect", "wifi-forget", "card-manual", "radio-profile", "", "MODE"] {
+            assert!(!allowed(&json!({"do": no})), "{no}");
+        }
+        assert!(!allowed(&json!({"mode": "off"})) && !allowed(&json!([1])));
+    }
+
     #[tokio::test]
     async fn bounded_queue_drops_oldest_on_overflow() {
         let q = ClientQueue::new(2);
@@ -304,7 +335,7 @@ mod tests {
         use tokio::net::windows::named_pipe::ClientOptions;
         use tokio::time::{timeout, Duration};
 
-        let name = format!(r"\\.\pipe\nekodrop-stall-{}", uuid::Uuid::new_v4());
+        let name = format!(r"\\.\pipe\nekodrop-rust-test-stall-{}", uuid::Uuid::new_v4());
         let pipe = create_secured_pipe(&name, true).unwrap();
         let mut reader = ClientOptions::new()
             .read(true)

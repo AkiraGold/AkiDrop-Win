@@ -1311,10 +1311,10 @@ mod tests {
                 text: "[Version]\nClass = \"Net\" ; wifi\nPCI\\VEN_8086&DEV_2725\n".into(),
                 written: t2,
             },
-            // Newer, but it is our own proxy INF (mentions winawdl_regproxy)
+            // Newer, but it is our own proxy INF (mentions akidrop_regproxy)
             InfCandidate {
                 path: r"C:\Windows\INF\oem12.inf".into(),
-                text: "[Version]\nClass=Net\nProvider=winairdrop project\nwinawdl_regproxy\nPCI\\VEN_8086&DEV_2725"
+                text: "[Version]\nClass=Net\nProvider=AkiDrop\nakidrop_regproxy\nPCI\\VEN_8086&DEV_2725"
                     .into(),
                 written: t3,
             },
@@ -1374,7 +1374,7 @@ mod tests {
         assert!(taken_by_proxy(&usb_card));
         assert!(!taken_by_our_proxy(&usb_card));
 
-        usb_card.provider = "winairdrop project".into();
+        usb_card.provider = "AkiDrop".into();
         assert!(taken_by_our_proxy(&usb_card));
     }
 
@@ -1409,7 +1409,7 @@ mod tests {
             &broken.inf_path
         ));
         let mut proxy_provider = card;
-        proxy_provider.provider = "winairdrop project".into();
+        proxy_provider.provider = "AkiDrop".into();
         assert!(!vendor_driver_started(
             Some(&proxy_provider),
             &proxy_provider.instance_id,
@@ -1429,7 +1429,7 @@ mod tests {
         };
         assert!(vendor_driver_started(Some(&usb), &usb.instance_id, &usb.inf_path));
         let mut ours = usb;
-        ours.provider = "winairdrop project".into();
+        ours.provider = "AkiDrop".into();
         assert!(!vendor_driver_started(Some(&ours), &ours.instance_id, &ours.inf_path));
     }
 
@@ -1444,7 +1444,7 @@ mod tests {
         // Start a slow bind that exceeds the caller timeout of 30ms.
         let res = bindings.run(
             r"PCI\VEN_8086&DEV_2725",
-            r"C:\drv\winawdl_regproxy.inf",
+            r"C:\drv\akidrop_regproxy.inf",
             Duration::from_millis(30),
             move || {
                 started_worker.store(true, Ordering::SeqCst);
@@ -1479,7 +1479,7 @@ mod tests {
         bindings
             .run(
                 r"PCI\VEN_8086&DEV_2725",
-                r"C:\drv\winawdl_regproxy.inf",
+                r"C:\drv\akidrop_regproxy.inf",
                 Duration::from_secs(2),
                 || Ok(()),
             )

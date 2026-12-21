@@ -17,6 +17,8 @@ set(RADIOCOMMON_DEFS UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_N
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   set(RADIOCOMMON_OPTS /W3 /EHsc -Wno-address-of-packed-member -Wno-gnu-variable-sized-type-not-at-end
       -Wno-zero-length-array -Wno-unused-function -Wno-microsoft-anon-tag)
+elseif(MINGW)
+  set(RADIOCOMMON_OPTS -Wall -Wno-unknown-pragmas -Wno-address-of-packed-member -Wno-unused-function)
 else()
   set(RADIOCOMMON_OPTS /W3 /EHsc /wd4005 /utf-8)
 endif()

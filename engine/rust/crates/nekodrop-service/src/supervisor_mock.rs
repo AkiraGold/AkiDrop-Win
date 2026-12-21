@@ -16,6 +16,7 @@ struct Sim {
     busy: bool,
     current: Option<WlanNetwork>,
     silent: bool,
+    on_wifi: bool,
     no_gateway: bool,
     restore_fail: bool,
     fail_proxy: bool,
@@ -74,6 +75,9 @@ impl HardwareBackend for MockHardwareBackend {
     fn repair_awdl_ipv6(&self) -> crate::awdl_ipv6::Ipv6 {
         self.record("repair-ipv6");
         crate::awdl_ipv6::Ipv6::Repaired
+    }
+    fn on_wifi(&self, _: &CardInfo) -> bool {
+        self.state().on_wifi
     }
     fn still_off_bus(&self, _: &CardInfo) -> bool {
         self.record("probe-off-bus");
@@ -423,8 +427,41 @@ fn mcp_radio_trial() {
     }
 }
 #[cfg_attr(test, test)]
+fn leaves_the_only_connection_alone() {
+    let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
+    h.state().on_wifi = true;
+    s.boot();
+    s.tick(t);
+    s.tick(t + sec(2));
+    s.tick(t + sec(60));
+    assert!(!h.state().ops.iter().any(|o| o == "proxy" || o == "radio"));
+    assert_eq!(s.snapshot()["radio"], "error");
+    assert_eq!(s.snapshot()["detail"], "wifi-in-use");
+}
+#[cfg_attr(test, test)]
+fn never_joins_wifi() {
+    let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
+    h.state().current = Some(WlanNetwork {
+        ssid: "Home".into(),
+        security: "WPA2-Personal".into(),
+        passphrase: Some("password".into()),
+        channel: 36,
+        ..Default::default()
+    });
+    boot(&s, &h, t);
+    h.line("event: bss 11:22:33:44:55:66 6 -42 wpa2-psk 486F6D65");
+    h.line("event: scan-done");
+    h.line("ready on channel 6");
+    for n in [1, 2, 30, 90] {
+        s.tick(t + sec(n));
+    }
+    assert!(h.state().radio);
+    assert!(!h.state().ops.iter().any(|o| o.starts_with("station:")));
+}
+#[cfg_attr(test, test)]
 fn concurrent() {
     let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
+    s.lock().rt.user_off = false; // nekodrop's own Wi-Fi joining, which AkiDrop keeps off
     assert!(s.lock().rt.down.is_some());
     boot(&s, &h, t);
     assert_eq!(s.lock().rt.down, None);
@@ -549,15 +586,14 @@ fn modes() {
     assert!(s.lock().mode_selection_noop(Concurrent));
     s.handle_command(1, &json!({"do":"mode","mode":"off"}));
     s.tick(t);
-    h.line("client gone");
-    s.tick(t);
-    assert_eq!(s.snapshot()["stationRetained"], true);
-    assert!(h.state().radio);
+    // Off gives the card back; nekodrop would keep it for its Wi-Fi connection.
+    assert_eq!(s.snapshot()["radio"], "off");
+    assert!(!h.state().radio);
     s.handle_command(1, &json!({"do":"mode","mode":"concurrent"}));
     s.tick(t);
-    h.line("client connected");
+    h.line("ready on channel 6");
     s.tick(t);
-    assert_eq!(s.snapshot()["stationRetained"], false);
+    assert!(h.state().radio);
     h.state().busy = true;
     assert_eq!(
         s.handle_command(1, &json!({"do":"client-quit"})),
@@ -568,16 +604,12 @@ fn modes() {
     s.tick(t + sec(2));
     s.tick(t + sec(3));
     h.ordered(&[
-        "stop-awdl",
-        "awdld",
-        "kill",
-        "vendor",
-        "vendor",
-        "restore-wlan",
-        "proxy",
-        "radio",
+        "proxy", "radio", "kill", "vendor", "restore-wlan", // off
+        "proxy", "radio", "kill", "vendor", "restore-wlan", // quit
+        "proxy", "radio",
     ]);
     let (s, h, t) = setup(ServiceConfig::default(), ChipKind::Iwx);
+    s.lock().rt.user_off = false; // as nekodrop, which would join the network
     h.state().current = Some(WlanNetwork {
         ssid: "Campus".into(),
         security: "WPA2-Enterprise".into(),

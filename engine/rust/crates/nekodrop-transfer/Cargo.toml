@@ -19,6 +19,3 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 
-[[example]]
-name = "folder-drop"
-path = "../../../docs/plugins/folder-drop/main.rs"

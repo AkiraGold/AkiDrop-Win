@@ -316,12 +316,16 @@ async fn run_async(raw_args: Vec<String>) -> ExitCode {
 
     let scope_cell = Arc::new(Mutex::new(Option::<u32>::None));
     let (stop_tx, mut stop_rx) = watch::channel(false);
+    // AkiDrop: {"do":"receive","on":false} takes this PC off the share sheets.
+    // Off until told, so nothing is announced before the app has its settings.
+    let receive = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     let link_task = {
         let events = events.clone();
         let receiving = receiving.clone();
         let looking = looking.clone();
         let scope_cell = scope_cell.clone();
+        let receive = receive.clone();
         let iface = args.iface.clone();
         let loopback = args.loopback;
         tokio::spawn(async move {
@@ -356,7 +360,11 @@ async fn run_async(raw_args: Vec<String>) -> ExitCode {
                 }
                 if let Some((idx, addr)) = found {
                     let is_active = receiving.lock().await.active();
-                    if !is_active && Instant::now() >= next_bind {
+                    let wanted = receive.load(Ordering::Relaxed);
+                    if is_active && !wanted {
+                        receiving.lock().await.stop(None).await;
+                        next_bind = Instant::now();
+                    } else if wanted && !is_active && Instant::now() >= next_bind {
                         next_bind = Instant::now() + BIND_RETRY;
                         receiving.lock().await.start(idx, addr);
                     }
@@ -435,6 +443,10 @@ async fn run_async(raw_args: Vec<String>) -> ExitCode {
                 let id = cmd.get("id").and_then(|v| v.as_str()).unwrap_or("");
                 let accept = cmd.get("accept").and_then(|v| v.as_bool()).unwrap_or(false);
                 incoming.answer(id, accept);
+            }
+            "receive" => {
+                let on = cmd.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
+                receive.store(on, Ordering::Relaxed);
             }
             "set" => apply_set(&cmd, &settings, &events),
             _ => {

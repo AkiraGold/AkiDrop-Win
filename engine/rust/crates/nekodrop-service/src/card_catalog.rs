@@ -13,9 +13,9 @@ use std::path::Path;
 /// Alias for the adapter bus (`RadioBus::Pci` / `RadioBus::Usb`).
 pub type RadioBusKind = RadioBus;
 
-pub const PROXY_INF: &str = "winawdl_regproxy.inf";
+pub const PROXY_INF: &str = "akidrop_regproxy.inf";
 pub const PROXY_SERVICE: &str = "WUDFRd";
-pub const PROXY_PROVIDER: &str = "winairdrop project";
+pub const PROXY_PROVIDER: &str = "AkiDrop";
 pub const USB_PROXY_INF: &str = "nekodrop_winusb.inf";
 pub const USB_PROXY_SERVICE: &str = "WinUSB";
 
@@ -901,6 +901,18 @@ pub fn classify_instance_id_with_plugins(
 
 /// Returns the active built-in profile for `instance_id`, or `None`.
 pub fn match_active(instance_id: &str) -> Option<AdapterProfile> {
+    classify_instance_id(instance_id).filter(|p| p.active && is_supported(p))
+}
+
+/// AkiDrop: the only card it takes. nekodrop's other profiles stay in the table,
+/// so its updates still merge, but none of them is ever matched to a device.
+pub fn is_supported(p: &AdapterProfile) -> bool {
+    p.bus == RadioBus::Pci && p.vendor_id == "8086" && p.device_id == "2725"
+}
+
+/// Every active profile, for the tests that cover nekodrop's table of cards.
+#[cfg(test)]
+pub fn match_any_active(instance_id: &str) -> Option<AdapterProfile> {
     classify_instance_id(instance_id).filter(|p| p.active)
 }
 
@@ -1170,6 +1182,23 @@ pub fn is_vendor_provider_match(profile: &AdapterProfile, provider: &str) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::match_any_active as match_active;
+
+    #[test]
+    fn only_the_ax210_is_ever_taken() {
+        let real = super::match_active;
+        assert!(real(r"PCI\VEN_8086&DEV_2725&SUBSYS_00248086&REV_1A\6&1").is_some());
+        for id in [
+            r"PCI\VEN_8086&DEV_272B&SUBSYS_00F48086&REV_1A\4&1",
+            r"PCI\VEN_8086&DEV_2723&SUBSYS_00848086\4&1",
+            r"PCI\VEN_10EC&DEV_C852\4&1",
+            r"USB\VID_2357&PID_0150\1",
+            r"USB\VID_8086&PID_2725\1",
+        ] {
+            assert!(real(id).is_none(), "{id}");
+        }
+    }
+
     use std::collections::HashSet;
 
     #[test]
@@ -1186,7 +1215,7 @@ mod tests {
         assert_eq!(p.capabilities.min_bar_bytes, 0x10000);
         assert!(is_vendor_provider_match(&p, "Realtek Semiconductor Corp."));
         assert!(is_vendor_provider_match(&p, "Microsoft"));
-        assert!(!is_vendor_provider_match(&p, "winairdrop project"));
+        assert!(!is_vendor_provider_match(&p, "AkiDrop"));
         assert!(match_active(r"pci\ven_10ec&dev_c821").is_some());
         assert!(match_active(r"PCI\VEN_10EC&DEV_C8210").is_none());
     }
@@ -1426,12 +1455,12 @@ mod tests {
         assert_eq!(usb.proxy_inf_name, "nekodrop_winusb.inf");
         assert_eq!(usb.proxy_inf_stem(), "nekodrop_winusb");
         assert_eq!(usb.proxy_service, "WinUSB");
-        assert_eq!(usb.proxy_provider, "winairdrop project");
+        assert_eq!(usb.proxy_provider, "AkiDrop");
         assert_eq!(effective_mode(NetMode::Concurrent, &usb.capabilities), NetMode::OnDemand);
         assert!(is_vendor_provider_match(&usb, "Realtek Semiconductor Corp."));
         assert!(is_vendor_provider_match(&usb, "TP-Link Technologies Co., Ltd."));
         assert!(!is_vendor_provider_match(&usb, "Intel"));
-        assert!(!is_vendor_provider_match(&usb, "winairdrop project"));
+        assert!(!is_vendor_provider_match(&usb, "AkiDrop"));
 
         // Bus boundary checks
         assert!(match_active(r"PCI\VEN_2357&DEV_0150").is_none());
@@ -1455,10 +1484,10 @@ mod tests {
         assert_eq!(usb.capabilities.min_bar_bytes, 0);
         assert_eq!(usb.proxy_inf_name, "nekodrop_winusb.inf");
         assert_eq!(usb.proxy_service, "WinUSB");
-        assert_eq!(usb.proxy_provider, "winairdrop project");
+        assert_eq!(usb.proxy_provider, "AkiDrop");
         assert_eq!(effective_mode(NetMode::Concurrent, &usb.capabilities), NetMode::OnDemand);
         assert!(is_vendor_provider_match(&usb, "Realtek Semiconductor Corp."));
-        assert!(!is_vendor_provider_match(&usb, "winairdrop project"));
+        assert!(!is_vendor_provider_match(&usb, "AkiDrop"));
         assert!(match_active(r"PCI\VEN_0BDA&DEV_C820").is_none());
         assert!(match_active(r"USB\VID_0BDA&PID_C821").is_none());
 
@@ -1554,7 +1583,7 @@ mod tests {
     #[test]
     fn vendor_provider_matching_excludes_proxy_and_other_vendors() {
         let intel = builtin_profiles().into_iter().next().unwrap();
-        assert!(!is_vendor_provider_match(&intel, "winairdrop project"));
+        assert!(!is_vendor_provider_match(&intel, "AkiDrop"));
         assert!(!is_vendor_provider_match(&intel, "WinAirDrop Project"));
         assert!(!is_vendor_provider_match(&intel, ""));
         assert!(!is_vendor_provider_match(&intel, "   "));

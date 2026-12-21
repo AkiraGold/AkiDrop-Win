@@ -39,20 +39,20 @@ use std::sync::Arc;
 use supervisor::Supervisor;
 use tracing_subscriber::EnvFilter;
 
-const SERVICE_NAME: &str = "NekoDropService";
+const SERVICE_NAME: &str = "AkiDropService";
 
 fn default_config_path() -> PathBuf {
     let base = std::env::var_os("ProgramData")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-    base.join("nekodrop").join("service.json")
+    base.join("AkiDrop").join("service.json")
 }
 
 fn default_data_dir() -> PathBuf {
     default_config_path()
         .parent()
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData\nekodrop"))
+        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData\AkiDrop"))
 }
 
 fn apply_manual_card(cfg: &ServiceConfig) {
@@ -62,11 +62,7 @@ fn apply_manual_card(cfg: &ServiceConfig) {
 fn run_give_back() -> ExitCode {
     let cfg = ServiceConfig::load(&default_config_path());
     apply_manual_card(&cfg);
-    let plugins = RadioPluginHost::load(
-        &RadioPluginHost::default_root(),
-        cfg.allow_unsigned_local_radio_plugins,
-        None,
-    );
+    let plugins = RadioPluginHost::default() /* AkiDrop: no external radio programs */;
     let sup = Supervisor::new(cfg, &plugins);
     sup.shutdown();
     if sup.state() == supervisor::RadioState::Error {
@@ -189,12 +185,7 @@ pub fn run_from_args(args: Vec<String>) -> ExitCode {
     }
 
     if args.iter().any(|a| a == "--dump-profiles") {
-        let cfg = ServiceConfig::load(&default_config_path());
-        let plugins = RadioPluginHost::load(
-            &RadioPluginHost::default_root(),
-            cfg.allow_unsigned_local_radio_plugins,
-            None,
-        );
+        let plugins = RadioPluginHost::default() /* AkiDrop: no external radio programs */;
         println!(
             "{}",
             serde_json::to_string_pretty(&Supervisor::dump(&plugins)).unwrap()
@@ -252,11 +243,7 @@ async fn run_service_loop(
 ) -> std::io::Result<()> {
     let cfg_path = default_config_path();
     let cfg = ServiceConfig::load(&cfg_path);
-    let plugins = RadioPluginHost::load(
-        &RadioPluginHost::default_root(),
-        cfg.allow_unsigned_local_radio_plugins,
-        None,
-    );
+    let plugins = RadioPluginHost::default() /* AkiDrop: no external radio programs */;
     tracing::info!(
         "nekodrop-service (rust) starting: {} built-in profiles, {} radio plugin(s), {} broken",
         card_catalog::builtin_profiles().len(),

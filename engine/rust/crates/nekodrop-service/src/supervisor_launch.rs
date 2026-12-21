@@ -83,6 +83,11 @@ impl Supervisor {
             s.effective_mode() == NetMode::Concurrent
         };
         let native = fresh && !card::bound_to_proxy(&c);
+        // AkiDrop: taking the card ends its Wi-Fi connection, so never take the only one.
+        if native && self.hw.on_wifi(&c) && !self.hw.wired() {
+            self.lock().rt.hold = true;
+            return Err("wifi-in-use".into());
+        }
         if native {
             let data = self.hw.native(&c);
             let wired = data.current.is_none() && self.hw.wired();

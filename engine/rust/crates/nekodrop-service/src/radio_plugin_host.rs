@@ -169,8 +169,7 @@ mod tests {
     use p256::pkcs8::EncodePublicKey;
 
     fn test_tempdir(prefix: &str) -> tempfile::TempDir {
-        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
+        let base = std::env::temp_dir().join("akidrop-test-tmp")
             .join("..")
             .join("target")
             .join("test-tmp");

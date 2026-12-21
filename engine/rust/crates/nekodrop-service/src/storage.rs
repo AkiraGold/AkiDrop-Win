@@ -73,7 +73,7 @@ pub struct Scratch(pub PathBuf);
 impl Scratch {
     #[cfg(test)]
     pub fn new() -> Self {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-tmp");
+        let root = std::env::temp_dir().join("akidrop-test-tmp");
         let p = root.join(format!("selftest-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&p).unwrap();
         Self(p)

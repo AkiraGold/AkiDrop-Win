@@ -674,7 +674,7 @@ mod tests {
     use super::*;
     use crate::card_catalog::{
         ax201_sof_hr_7a70_profile, ax201_sof_hr_profile, ax211_bz_profile, builtin_profiles,
-        manual_profile, match_active, profiles_from_radio_plugin, RadioBusKind,
+        manual_profile, match_any_active as match_active, profiles_from_radio_plugin, RadioBusKind,
     };
     use nekodrop_contracts::radio_manifest::RadioPluginManifest;
 

@@ -97,6 +97,10 @@ pub trait HardwareBackend: Send + Sync {
     fn manual(&self, hw: &str, model: &str);
     fn native(&self, c: &CardInfo) -> Native;
     fn wired(&self) -> bool;
+    /// AkiDrop: whether Windows is using this card for a network right now.
+    fn on_wifi(&self, _c: &CardInfo) -> bool {
+        false
+    }
     fn backup(&self, c: &CardInfo) -> Result<()>;
     /// Ensures required firmware blobs for `c` exist on disk before taking the card.
     fn ensure_firmware(&self, _c: &CardInfo) -> Result<()> {
@@ -254,7 +258,7 @@ impl SupervisorRuntime {
             known,
             net: None,
             manual: false,
-            user_off: false,
+            user_off: true, // AkiDrop never joins a Wi-Fi network
             station: false,
             confirmed: false,
             joined: None,
@@ -350,7 +354,6 @@ impl SupervisorInner {
             && m == self.effective_mode()
             && self.state == RadioState::On
             && self.rt.wanted
-            && !self.rt.user_off
             && self.concurrent_fallback.is_empty()
             && !self.rt.hold
             && self.config.unsupported_networks.is_empty()
@@ -428,7 +431,7 @@ impl SupervisorInner {
         self.rt.hold = false;
         self.concurrent_fallback.clear();
         self.config.unsupported_networks.clear();
-        self.rt.user_off = keep_user_wifi_off(m, self.rt.user_off);
+        self.rt.user_off = true;
         if self.config.paused_after_quit {
             return;
         }
