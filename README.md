@@ -28,22 +28,17 @@ AirDrop for Windows 11, in the tray.
 
 ## Install
 
-Needs an Intel AX210 and a wired connection. Build the driver on Windows with
-`engine\driver\regproxy\build.ps1` (MSVC and the WDK, or its NuGet package through
-`NEKODROP_WDK_ROOT`), then put together a folder:
+Needs an Intel AX210 and a wired connection. On Windows, with the .NET SDK, the Windows SDK
+and the WDK (or its NuGet package through `NEKODROP_WDK_ROOT`):
 
-```
-install.ps1, uninstall.ps1          from setup\
-AkiDropWin.exe and the rest         dotnet publish -c Release of app\
-engine\nekodrop-airdrop.exe, engine\nekodrop-service.exe
-engine\driver\                     akidrop_regproxy.inf, .dll, .cat (from build\package)
-engine\radio\nekodrop-radio.exe    + firmware\iwlwifi-ty-a0-gf-a0-68.ucode and .pnvm
-engine\awdl\awdld.exe, wintun.dll
-```
+1. Put the parts that are built or downloaded elsewhere (engine programs, radio, awdld,
+   wintun, firmware) in `dist\parts`. The list is at the top of `setup\build.ps1`.
+2. `setup\build.ps1` builds the driver, the package and the app into `dist\AkiDrop`.
+3. Run `dist\AkiDrop\install.ps1` as administrator.
 
-and run `install.ps1` as administrator. It signs the driver with a certificate made on
-that PC and deletes the private key. No test signing, Secure Boot and Memory Integrity stay
-on. Settings > Apps > AkiDrop > Uninstall removes everything and gives the card back to Intel's driver.
+It signs the driver with a certificate made on that PC and deletes the private key. No test
+signing, Secure Boot and Memory Integrity stay on. Settings > Apps > AkiDrop > Uninstall
+removes everything and gives the card back to Intel's driver.
 
 ## Tests
 

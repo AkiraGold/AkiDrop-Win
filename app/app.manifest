@@ -3,7 +3,7 @@
   <assemblyIdentity version="1.0.0.0" name="AkiDropWin.app"/>
 
   <!-- The identity of setup\sparse\AppxManifest.xml, once install.ps1 has registered it:
-       the Share window and notification buttons need it. Without it the app runs as before. -->
+       the Share window and notifications need it. Without it the popup shows everything. -->
   <msix xmlns="urn:schemas-microsoft-com:msix.v1"
         publisher="CN=AkiDrop (signed on this PC)" packageName="AkiDrop" applicationId="AkiDrop" />
 

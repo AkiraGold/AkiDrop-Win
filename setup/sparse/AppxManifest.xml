@@ -1,16 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A package without program files: it gives AkiDropWin.exe in the install folder (its
      external location) an identity, which Windows needs for the Share window and for
-     notification buttons. install.ps1 packs it, signs it with the certificate made on
+     notifications. install.ps1 packs it, signs it with the certificate made on
      the PC (Publisher must equal that certificate's subject) and registers it. The same
      names are in app\app.manifest. -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
-         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-         xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-         IgnorableNamespaces="uap uap10 desktop com rescap">
+         IgnorableNamespaces="uap uap10 rescap">
   <Identity Name="AkiDrop" ProcessorArchitecture="neutral"
             Publisher="CN=AkiDrop (signed on this PC)" Version="0.1.0.0" />
   <Properties>
@@ -48,17 +46,6 @@
             <uap:DisplayName>AkiDrop</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
-        <!-- The Windows App SDK's Register() needs this COM class, though no click uses it now. -->
-        <desktop:Extension Category="windows.toastNotificationActivation">
-          <desktop:ToastNotificationActivation ToastActivatorCLSID="1BCEFCD0-A155-438A-A96F-F60D35BC8A5A" />
-        </desktop:Extension>
-        <com:Extension Category="windows.comServer">
-          <com:ComServer>
-            <com:ExeServer Executable="AkiDropWin.exe" Arguments="----AppNotificationActivated:" DisplayName="AkiDrop">
-              <com:Class Id="1BCEFCD0-A155-438A-A96F-F60D35BC8A5A" />
-            </com:ExeServer>
-          </com:ComServer>
-        </com:Extension>
       </Extensions>
     </Application>
   </Applications>

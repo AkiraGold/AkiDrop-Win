@@ -18,7 +18,7 @@ namespace AkiDropWin;
 internal static class Notifications
 {
     private const string AskGroup = "ask", TransferGroup = "transfer";
-    private static bool _registered;
+    private static bool _ready;
     // Toast arguments only carry an id: what a button opens is looked up here, so a crafted
     // activation can't make AkiDrop open a path it didn't receive itself.
     private static readonly Dictionary<string, string> Opens = [];
@@ -26,30 +26,17 @@ internal static class Notifications
     /// <summary>New each run: a link without it is ignored, so a web page can't answer for the user.</summary>
     private static readonly string Key = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
 
-    /// <summary>A button or the notification itself was clicked; runs on a background thread.</summary>
-    public static event Action<IDictionary<string, string>>? Invoked;
-
-    public static void Register()
+    /// <summary>
+    /// Needs the package identity: without one Windows shows notifications only after
+    /// AppNotificationManager.Register(), whose COM activation is what took the app down.
+    /// </summary>
+    public static void Start()
     {
-        try
-        {
-            var m = AppNotificationManager.Default;
-            m.NotificationInvoked += (_, a) =>
-            {
-                AppLog.Write($"notification clicked: {string.Join(", ", a.Arguments.Select(p => $"{p.Key}={p.Value}"))}");
-                Invoked?.Invoke(a.Arguments);
-            };
-            m.Register();
-            _registered = true;
-            // Earlier runs' buttons carry an old key (or COM activation): they would do nothing.
-            _ = m.RemoveAllAsync();
-        }
-        catch (Exception ex) { AppLog.Write($"notifications unavailable: {ex.Message}"); }
-    }
-
-    public static void Unregister()
-    {
-        if (_registered) try { AppNotificationManager.Default.Unregister(); } catch (Exception) { }
+        if (!PackageIdentity.Has()) { AppLog.Write("no package identity: the popup shows everything"); return; }
+        _ready = true;
+        // Earlier runs' buttons carry an old key: they would do nothing.
+        try { _ = AppNotificationManager.Default.RemoveAllAsync(); }
+        catch (Exception ex) { AppLog.Write($"notifications: {ex.Message}"); }
     }
 
     /// <summary>Checked each time: the user can switch them off in Windows' settings.</summary>
@@ -57,7 +44,7 @@ internal static class Notifications
     {
         get
         {
-            try { return _registered && AppNotificationManager.Default.Setting == AppNotificationSetting.Enabled; }
+            try { return _ready && AppNotificationManager.Default.Setting == AppNotificationSetting.Enabled; }
             catch (Exception) { return false; }
         }
     }
@@ -188,7 +175,7 @@ internal static class Notifications
 
     private static void Remove(string id, string group)
     {
-        if (!_registered) return;
+        if (!_ready) return;
         try { _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(Tag(id), group); }
         catch (Exception ex) { AppLog.Write($"notification remove: {ex.Message}"); }
     }

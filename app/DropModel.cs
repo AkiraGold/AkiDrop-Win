@@ -178,7 +178,7 @@ public sealed class DropModel
     public string PendingText =>
         Files.Count == 1 && Links.Count == 0 ? Path.GetFileName(Files[0].TrimEnd('\\'))
         : Files.Count == 0 && Links.Count == 1 ? Links[0]
-        : Links.Count == 0 ? $"{Files.Count} items" : $"{Files.Count + Links.Count} items";
+        : $"{Files.Count + Links.Count} items";
 
     public void AddPending(IEnumerable<string> items)
     {
@@ -512,7 +512,9 @@ public sealed class DropModel
     private static string Clean(string s)
     {
         s = string.Concat(s.Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format)).Trim();
-        return s.Length > 80 ? s[..79] + "…" : s;
+        if (s.Length <= 80) return s;
+        int cut = char.IsHighSurrogate(s[78]) ? 78 : 79; // never half an emoji
+        return s[..cut] + "…";
     }
 
     private static string Size(long b) => b switch

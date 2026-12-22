@@ -1,4 +1,4 @@
-# Installs AkiDrop from the folder this script sits in (see setup\README.md).
+# Installs AkiDrop from the folder this script sits in (setup\build.ps1 puts it together).
 # Run as administrator. Changes, in order:
 #   1. copies the files to %ProgramFiles%\AkiDrop (admins write, users read)
 #   2. makes a code-signing certificate on this PC, trusts it, signs the
@@ -10,7 +10,7 @@
 #      while the AkiDrop app asks for it, and gives it back when the app quits.
 #   5. a Start menu entry and an entry in Settings > Apps
 #   6. signs the AkiDrop package (no files of its own), which puts AkiDrop in
-#      Windows' Share window and lets notification buttons work. The app registers
+#      Windows' Share window and lets it show notifications. The app registers
 #      it for each user at its first start: Windows refuses to from other sessions.
 # Running it again replaces the install, with a new certificate.
 param([string]$Target = "$env:ProgramFiles\AkiDrop")
@@ -27,7 +27,6 @@ if ((Split-Path ([IO.Path]::GetFullPath($Target)) -Leaf) -ne 'AkiDrop') { throw 
 $Service = 'AkiDropService'
 # Signs the driver and the package. Must equal Publisher in setup\sparse\AppxManifest.xml.
 $CertSubject = 'CN=AkiDrop (signed on this PC)'
-$OldSubjects = $CertSubject, 'CN=AkiDrop driver (signed on this PC)'
 $TrustStores = 'Root', 'TrustedPublisher'
 $FirewallGroup = 'AkiDrop'
 $Inf = 'akidrop_regproxy.inf'
@@ -79,7 +78,7 @@ $driver = Join-Path $Target 'engine\driver'
 # The package signed by the certificate about to be replaced can't stay registered.
 Get-AppxPackage -Name AkiDrop -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue
 foreach ($store in $TrustStores) {
-  Get-ChildItem "Cert:\LocalMachine\$store" | Where-Object { $_.Subject -in $OldSubjects } | Remove-Item
+  Get-ChildItem "Cert:\LocalMachine\$store" | Where-Object { $_.Subject -eq $CertSubject } | Remove-Item
 }
 $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $CertSubject `
           -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable `
@@ -108,9 +107,9 @@ try {
   $msix = Join-Path $Target 'package\AkiDrop.msix'
   if ($signtool) {
     $out = & $signtool sign /q /fd SHA256 /s My /sha1 $cert.Thumbprint $msix 2>&1
-    if ($LASTEXITCODE -ne 0) { "  the package could not be signed, so no Share window entry: $out"; $msix = $null }
+    if ($LASTEXITCODE -ne 0) { "  the package could not be signed, so no Share window entry: $out" }
     else { '  AkiDrop.msix signed' }
-  } else { '  no signtool (Windows SDK), so no Share window entry'; $msix = $null }
+  } else { '  no signtool (Windows SDK), so no Share window entry' }
 } finally {
   # Without the private key, the certificate this PC trusts can sign nothing more.
   Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey

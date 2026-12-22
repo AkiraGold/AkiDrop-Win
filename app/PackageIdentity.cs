@@ -4,7 +4,7 @@ namespace AkiDropWin;
 
 /// <summary>
 /// The AkiDrop package (setup\sparse) gives this exe an identity: without one Windows won't
-/// list it in the Share window, and notification buttons can't reach it. Windows registers
+/// list it in the Share window or show its notifications. Windows registers
 /// packages only from the user's own desktop session, so the app does it for each user.
 /// </summary>
 internal static class PackageIdentity

@@ -10,7 +10,6 @@ namespace AkiDropWin;
 /// <summary>Tray-resident: window on demand; lives via OnExplicitShutdown until Quit.</summary>
 public partial class App : Application
 {
-    private readonly DispatcherQueue _ui = DispatcherQueue.GetForCurrentThread();
     private TrayIcon? _tray;
     private MainWindow? _window;
     private Mutex? _mutex;
@@ -89,8 +88,7 @@ public partial class App : Application
         }
 #endif
         ShellIntegration.RegisterVerb();
-        Notifications.Invoked += a => _ui.TryEnqueue(() => OnNotification(a));
-        Notifications.Register();
+        Notifications.Start();
         Model.Start();
         // Without a tray icon the window could never be opened.
         if (offered.Count > 0) Offer(offered);
@@ -337,7 +335,6 @@ public partial class App : Application
         _tray?.Dispose();
         _tray = null;
         Model.Stop();
-        Notifications.Unregister();
         _window?.Close();
         Exit();
     }

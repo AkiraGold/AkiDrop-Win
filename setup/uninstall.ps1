@@ -17,7 +17,7 @@ if (-not $admin) {
 $Target = $PSScriptRoot
 if ((Split-Path $Target -Leaf) -ne 'AkiDrop') { throw "Run the uninstall.ps1 inside the AkiDrop folder, not $Target" }
 $Service = 'AkiDropService'
-$OldSubjects = 'CN=AkiDrop (signed on this PC)', 'CN=AkiDrop driver (signed on this PC)'
+$CertSubject = 'CN=AkiDrop (signed on this PC)'
 $Inf = 'akidrop_regproxy.inf'
 
 'Stopping AkiDrop'
@@ -48,7 +48,7 @@ if ($card) { "  Wi-Fi card: $($card.FriendlyName), $($card.Status)" }
 'Removing the certificate, firewall rules and entries'
 Get-AppxPackage -AllUsers -Name AkiDrop -ErrorAction SilentlyContinue | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
 foreach ($store in 'Root', 'TrustedPublisher') {
-  Get-ChildItem "Cert:\LocalMachine\$store" | Where-Object { $_.Subject -in $OldSubjects } | Remove-Item
+  Get-ChildItem "Cert:\LocalMachine\$store" | Where-Object { $_.Subject -eq $CertSubject } | Remove-Item
 }
 Get-NetFirewallRule -Group 'AkiDrop' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 Remove-Item (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\AkiDrop.lnk') -ErrorAction SilentlyContinue

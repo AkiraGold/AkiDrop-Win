@@ -331,19 +331,8 @@ internal sealed class TrayIcon : IDisposable
         int gap = (int)Math.Round(8 * scale);
         int centerX = (trayRect.Left + trayRect.Right) / 2;
         int x = Math.Clamp(centerX - w / 2, work.Left, Math.Max(work.Left, work.Right - w));
-        int y;
-        if (trayRect.Top >= work.Bottom - 2)
-        {
-            y = trayRect.Top - h - gap;
-        }
-        else if (trayRect.Bottom <= work.Top + 2)
-        {
-            y = trayRect.Bottom + gap;
-        }
-        else
-        {
-            y = trayRect.Top - h - gap;
-        }
+        // Below a taskbar at the top of the screen, otherwise above the icon.
+        int y = trayRect.Bottom <= work.Top + 2 ? trayRect.Bottom + gap : trayRect.Top - h - gap;
         int maxY = Math.Max(work.Top, work.Bottom - h);
         y = Math.Clamp(y, work.Top, maxY);
         return (x, y, w, h);
