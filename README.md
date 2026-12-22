@@ -8,7 +8,7 @@ AirDrop for Windows 11, in the tray.
 | Mac mini (Bridge) → PC | found and accepted; the upload stalls (the mini hops channels) |
 | iPhone / Mac ↔ PC | not tried yet |
 | Windows notifications (ask, progress, received) | work; clicks open keyed `akidrop:` links (Accept click not yet retried by hand) |
-| Custom sounds (Settings, files in `%LOCALAPPDATA%\AkiDrop\Sounds`) | built, not heard yet |
+| Incoming sound (Settings; files in `%LOCALAPPDATA%\AkiDrop\Sounds`), once per transfer, never for sending | built, heard by the user |
 | Share window entry | registered, not tried by hand yet |
 
 ![The popup: an incoming file, transfers, settings](docs/screenshots/popup.png)

@@ -5,7 +5,7 @@ using Windows.Media.Playback;
 namespace AkiDropWin;
 
 /// <summary>
-/// Custom sounds for a request and for something received. A setting is "" for Windows'
+/// The sound for something coming in (sending is silent). The setting is "" for Windows'
 /// own notification sound, "none", or the name of a file in %LOCALAPPDATA%\AkiDrop\Sounds.
 /// Windows only plays sound files that ship inside an app's package with a notification,
 /// so for a file of the user's own the notification stays silent and AkiDrop plays it.
@@ -75,11 +75,20 @@ internal static class Sounds
         catch (Exception ex) { AppLog.Write($"sound: {ex.Message}"); }
     }
 
+    /// <summary>Windows' own alert, when there is no notification to carry Windows' sound.</summary>
+    public static void Beep()
+    {
+        if (Accepting()) MessageBeep(0x40);
+    }
+
     private static bool Accepting()
     {
         try { return SHQueryUserNotificationState(out int s) != 0 || s is 5 /* accepts */ or 7 /* app */; }
         catch (Exception) { return true; }
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool MessageBeep(uint type);
 
     [DllImport("shell32.dll")]
     private static extern int SHQueryUserNotificationState(out int state);

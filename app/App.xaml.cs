@@ -186,7 +186,6 @@ public partial class App : Application
             _passive = true;
             Show(false);
         }
-        MessageBeep(0x40);
         _passiveTimer ??= DispatcherQueue.GetForCurrentThread().CreateTimer();
         _passiveTimer.Interval = TimeSpan.FromSeconds(10);
         _passiveTimer.IsRepeating = true;
@@ -324,9 +323,6 @@ public partial class App : Application
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    private static extern bool MessageBeep(uint type);
 
     public void ExitApp()
     {

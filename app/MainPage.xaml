@@ -157,9 +157,7 @@
                         <Button Grid.Column="1" Content="Change" Click="Folder_Click" />
                     </Grid>
 
-                    <ComboBox x:Name="AskSoundBox" Header="Sound for a request" HorizontalAlignment="Stretch"
-                              SelectionChanged="SoundBox_SelectionChanged" />
-                    <ComboBox x:Name="ReceivedSoundBox" Header="Sound when something arrives" HorizontalAlignment="Stretch"
+                    <ComboBox x:Name="ReceivedSoundBox" Header="Sound when something comes in" HorizontalAlignment="Stretch"
                               SelectionChanged="SoundBox_SelectionChanged" />
 
                     <ToggleSwitch x:Name="AutostartSwitch" Header="Start with Windows" Toggled="AutostartSwitch_Toggled" />

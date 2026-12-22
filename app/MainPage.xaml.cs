@@ -93,7 +93,6 @@ public sealed partial class MainPage : Page
         NameBox.Description = _model.Refused.Length > 0 ? $"Not saved: {_model.Refused}" : null;
         FolderText.Text = s.Folder;
         AutostartSwitch.IsOn = s.Autostart;
-        AskSoundBox.SelectedIndex = SoundIndex(s.AskSound);
         ReceivedSoundBox.SelectedIndex = SoundIndex(s.ReceivedSound);
         _updating = false;
         DispatcherQueue.TryEnqueue(_app.RefitPopup);
@@ -187,9 +186,7 @@ public sealed partial class MainPage : Page
         _updating = true;
         _soundNames = Sounds.List();
         List<string> items = ["Windows sound", "No sound", .. _soundNames.Select(Path.GetFileNameWithoutExtension).OfType<string>(), "Choose a file…"];
-        AskSoundBox.ItemsSource = items;
-        ReceivedSoundBox.ItemsSource = items.ToList();
-        AskSoundBox.SelectedIndex = SoundIndex(_model.Settings.AskSound);
+        ReceivedSoundBox.ItemsSource = items;
         ReceivedSoundBox.SelectedIndex = SoundIndex(_model.Settings.ReceivedSound);
         _updating = was;
     }
@@ -208,8 +205,7 @@ public sealed partial class MainPage : Page
             : i - 2 < _soundNames.Count ? _soundNames[i - 2] : await ChooseSound(box);
         if (value is not null)
         {
-            if (box == AskSoundBox) _model.Settings.AskSound = value;
-            else _model.Settings.ReceivedSound = value;
+            _model.Settings.ReceivedSound = value;
             _model.Settings.Save();
             Sounds.Play(value, preview: true);
         }

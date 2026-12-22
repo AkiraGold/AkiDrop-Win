@@ -46,6 +46,8 @@ public sealed class DropModel
     private readonly ServiceClient _service;
     private readonly DispatcherQueueTimer _gameTimer;
     private readonly Dictionary<string, (string Sender, string[] Urls)> _accepted = [];
+    /// <summary>Incoming transfers whose sound has played: once each, never again on arrival.</summary>
+    private readonly HashSet<string> _rang = [];
     private bool _connected, _link, _look, _stopping, _checkingGame;
     private string _radio = "off", _radioDetail = "";
     private int _sends;
@@ -225,6 +227,7 @@ public sealed class DropModel
             Settings.Save();
         }
         Reply(ask.Id, accept);
+        if (!accept) _rang.Remove(ask.Id);
         Asks.Remove(ask);
         Notifications.CloseAsk(ask.Id);
         Changed?.Invoke();
@@ -325,7 +328,7 @@ public sealed class DropModel
             case "answered":
                 if (IndexOf(Asks, a => a.Id == id) is >= 0 and var answered) Asks.RemoveAt(answered);
                 Notifications.CloseAsk(id);
-                if (Str(e, "how") != "accepted") _accepted.Remove(id);
+                if (Str(e, "how") != "accepted") { _accepted.Remove(id); _rang.Remove(id); }
                 break;
             case "incoming":
                 var incoming = Incoming(id);
@@ -369,9 +372,23 @@ public sealed class DropModel
         }
         var ask = new Ask(id, sender, what);
         Asks.Add(ask);
-        Sounds.Play(Settings.AskSound);
-        if (Notifications.On) Notifications.Ask(ask, Sounds.Silences(Settings.AskSound));
+        bool ring = Ring(id);
+        if (Notifications.On) Notifications.Ask(ask, silent: !ring || Sounds.Silences(Settings.ReceivedSound));
         else Attention?.Invoke();
+    }
+
+    /// <summary>
+    /// The incoming sound, once per transfer: when it asks, or when it arrives if nothing asked
+    /// (a device that's always accepted). Sending never makes a sound. Returns whether this is the
+    /// moment, so a notification carrying Windows' own sound knows to play it.
+    /// </summary>
+    private bool Ring(string id)
+    {
+        if (!_rang.Add(id)) return false;
+        var sound = Settings.ReceivedSound;
+        if (Sounds.Silences(sound)) Sounds.Play(sound); // AkiDrop's own file, or nothing
+        else if (!Notifications.On) Sounds.Beep();      // Windows' sound, with no notification to carry it
+        return true;
     }
 
     private void OnStored(string id, JsonObject e)
@@ -384,8 +401,8 @@ public sealed class DropModel
         t.Percent = 100;
         _accepted.Remove(id);
         bool shown = Notifications.On;
-        Sounds.Play(Settings.ReceivedSound);
-        Finish(t, names.Length == 1 ? Clean(names[0]) : $"{names.Length} items", IsWebLink(t.Open) ? "Open" : "Show", ok: true);
+        bool ring = Ring(id);
+        Finish(t, names.Length == 1 ? Clean(names[0]) : $"{names.Length} items", IsWebLink(t.Open) ? "Open" : "Show", ok: true, ring: ring);
         if (!shown) Attention?.Invoke();
     }
 
@@ -450,12 +467,13 @@ public sealed class DropModel
     /// A finished transfer leaves the popup and goes to the Notification Center. Only with
     /// notifications switched off does the popup keep the last few.
     /// </summary>
-    private void Finish(Transfer t, string detail, string action = "Clear", bool ok = false)
+    private void Finish(Transfer t, string detail, string action = "Clear", bool ok = false, bool ring = false)
     {
         (t.Detail, t.Action, t.Waiting, t.Active) = (detail, action, false, false);
+        _rang.Remove(t.Id);
         if (Notifications.On)
         {
-            if (detail != "Cancelled") Notifications.Finished(t, ok, Sounds.Silences(Settings.ReceivedSound));
+            if (detail != "Cancelled") Notifications.Finished(t, ok, silent: !ring || Sounds.Silences(Settings.ReceivedSound));
             Transfers.Remove(t);
             return;
         }

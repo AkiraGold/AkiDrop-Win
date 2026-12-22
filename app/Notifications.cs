@@ -112,7 +112,7 @@ internal static class Notifications
         string body = !t.Sending ? t.Detail : ok ? t.What : $"{t.What}: {t.Detail}";
         var b = new AppNotificationBuilder().AddText(head).AddText(body);
         if (!t.Sending) b.SetTag(Tag(t.Id)).SetGroup(TransferGroup);
-        Quiet(b, silent || t.Sending || !ok);
+        Quiet(b, silent || t.Sending || !ok); // sending is always silent
         if (ok && t.Open is { } open)
         {
             Opens[t.Id] = open;
