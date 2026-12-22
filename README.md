@@ -7,7 +7,7 @@ AirDrop for Windows 11, in the tray.
 | Radio on the AX210 | works: takes the card, syncs with Apple devices nearby |
 | Mac mini (Bridge) → PC | found and accepted; the upload stalls (the mini hops channels) |
 | iPhone / Mac ↔ PC | not tried yet |
-| Windows notifications (ask, progress, received) | work |
+| Windows notifications (ask, progress, received) | work; clicks open keyed `akidrop:` links (Accept click not yet retried by hand) |
 | Custom sounds (Settings, files in `%LOCALAPPDATA%\AkiDrop\Sounds`) | built, not heard yet |
 | Share window entry | registered, not tried by hand yet |
 

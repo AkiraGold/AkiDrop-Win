@@ -31,6 +31,8 @@ public partial class App : Application
     {
         InitializeComponent();
         UnhandledException += (_, e) => AppLog.Write($"unhandled: {e.Exception}");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => AppLog.Write($"unhandled (thread): {e.ExceptionObject}");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => AppLog.Write($"process {Environment.ProcessId} exiting, code {Environment.ExitCode}");
     }
 
     internal static string Version { get; } =
@@ -41,11 +43,14 @@ public partial class App : Application
     protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         _mutex = new Mutex(true, @"Local\AkiDropWin.SingleInstance", out bool first);
+        AppLog.Write($"process {Environment.ProcessId} started{(first ? "" : ", another is running")}: {string.Join(' ', Environment.GetCommandLineArgs().Skip(1))}");
         Current.DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         var offered = await Offered();
+        var link = ClickedLink();
         if (!first)
         {
-            if (offered.Count > 0) TrayIcon.SendToExisting(offered);
+            if (link is not null) TrayIcon.SendToExisting([link], TrayIcon.LinkKind);
+            else if (offered.Count > 0) TrayIcon.SendToExisting(offered);
             else TrayIcon.ActivateExisting();
             Exit();
             return;
@@ -68,6 +73,7 @@ public partial class App : Application
             return;
         }
         AppLog.Write($"package identity: {PackageIdentity.Has()}");
+        if (link is not null) AppLog.Write("a notification from an earlier run was clicked: starting without acting on it");
 
         Model = new DropModel();
         Model.Attention += ShowPassively;
@@ -111,6 +117,28 @@ public partial class App : Application
         }
         catch (Exception ex) { AppLog.Write($"share: {ex.Message}"); }
         return items;
+    }
+
+    /// <summary>An akidrop: link from a notification, on the command line or as the activation.</summary>
+    private static string? ClickedLink()
+    {
+        if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(a => a.StartsWith("akidrop:", StringComparison.OrdinalIgnoreCase)) is { } arg)
+            return arg;
+        try
+        {
+            if (AppInstance.GetCurrent().GetActivatedEventArgs() is { Kind: ExtendedActivationKind.Protocol } a
+                && a.Data is IProtocolActivatedEventArgs p)
+                return p.Uri.OriginalString;
+        }
+        catch (Exception ex) { AppLog.Write($"activation: {ex.Message}"); }
+        return null;
+    }
+
+    /// <summary>Handed over by the instance a notification click started.</summary>
+    internal void OnLink(string link)
+    {
+        if (Notifications.Parse(link) is { } args) OnNotification(args);
+        else AppLog.Write("ignored an akidrop: link without this run's key");
     }
 
     /// <summary>A notification's button, or the notification itself, was clicked.</summary>

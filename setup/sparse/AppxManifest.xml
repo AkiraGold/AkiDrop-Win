@@ -41,7 +41,14 @@
             <uap:DataFormat>WebLink</uap:DataFormat>
           </uap:ShareTarget>
         </uap:Extension>
-        <!-- Notification buttons reach the running app through this COM class. -->
+        <!-- Notification clicks open akidrop: links (see Notifications.cs); the running app
+             ignores any without its key. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="akidrop">
+            <uap:DisplayName>AkiDrop</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+        <!-- The Windows App SDK's Register() needs this COM class, though no click uses it now. -->
         <desktop:Extension Category="windows.toastNotificationActivation">
           <desktop:ToastNotificationActivation ToastActivatorCLSID="1BCEFCD0-A155-438A-A96F-F60D35BC8A5A" />
         </desktop:Extension>

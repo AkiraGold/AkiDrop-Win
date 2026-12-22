@@ -7,3 +7,14 @@ obj/
 .DS_Store
 third_party/
 dist/
+
+# Sounds are added by each user (Apple's Mac sounds must never ship in a release)
+*.m4a
+*.caf
+*.aif
+*.aiff
+*.wav
+*.mp3
+*.aac
+*.flac
+*.wma

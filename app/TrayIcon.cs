@@ -298,8 +298,11 @@ internal sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, UIntPtr wParam, ref CopyData data);
 
+    /// <summary>WM_COPYDATA kinds: files and links to send, or a clicked notification's link.</summary>
+    internal const nuint OfferKind = 0, LinkKind = 1;
+
     /// <summary>Hands files and links to the AkiDrop that is already running.</summary>
-    internal static void SendToExisting(IEnumerable<string> items)
+    internal static void SendToExisting(IEnumerable<string> items, nuint kind = OfferKind)
     {
         // A process started a moment ago may not have its tray window yet.
         IntPtr hwnd = IntPtr.Zero;
@@ -308,7 +311,7 @@ internal sealed class TrayIcon : IDisposable
         GetWindowThreadProcessId(hwnd, out uint pid);
         AllowSetForegroundWindow(pid);
         string text = string.Join('\n', items);
-        var data = new CopyData { Bytes = (uint)(text.Length * 2), Data = Marshal.StringToHGlobalUni(text) };
+        var data = new CopyData { Kind = kind, Bytes = (uint)(text.Length * 2), Data = Marshal.StringToHGlobalUni(text) };
         SendMessage(hwnd, WM_COPYDATA, UIntPtr.Zero, ref data);
         Marshal.FreeHGlobal(data.Data);
     }
@@ -406,8 +409,9 @@ internal sealed class TrayIcon : IDisposable
         {
             var data = Marshal.PtrToStructure<CopyData>(lParam);
             string text = data.Data == IntPtr.Zero ? "" : Marshal.PtrToStringUni(data.Data, (int)data.Bytes / 2);
+            if (data.Kind == LinkKind) ((App)Application.Current).OnLink(text);
             // Only queued: nothing is sent until the user picks a device. The sender waits for this answer.
-            ((App)Application.Current).Offer(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            else ((App)Application.Current).Offer(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
             return (IntPtr)1;
         }
         if (msg == 0x0010) // WM_CLOSE
